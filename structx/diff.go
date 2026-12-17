@@ -5,44 +5,32 @@ import (
 	"slices"
 )
 
-// DiffStruct 比较两个结构体的字段差异
-// old: 旧结构体对象（或指针）
-// new: 新结构体对象（或指针）
-// ignore: 需要忽略比较的字段名列表
-// 返回: 变更字段名到新值的映射 (map[string]interface{})
-// 注意: 仅比较导出字段，且 old/new 必须是相同的结构体类型（或其指针）
-func DiffStruct[O any, N any](old O, new N, ignore []string) map[string]interface{} {
-	ro := reflect.ValueOf(old)
-	rn := reflect.ValueOf(new)
-
-	if ro.Kind() != reflect.Struct && (ro.Kind() != reflect.Ptr || ro.Elem().Kind() != reflect.Struct) {
+// DiffStruct 比较两个结构体或其指针的同名导出字段，跳过 ignore 中的字段。
+// nullIfEmpty 按 Go 字段名指定可空字段，仅当这些字段变为空字符串时返回 nil。
+func DiffStruct[O any, N any](old O, new N, ignore []string, nullIfEmpty ...string) map[string]interface{} {
+	ro := reflect.Indirect(reflect.ValueOf(old))
+	rn := reflect.Indirect(reflect.ValueOf(new))
+	if ro.Kind() != reflect.Struct || rn.Kind() != reflect.Struct {
 		return nil
-	}
-	if rn.Kind() != reflect.Struct && (rn.Kind() != reflect.Ptr || rn.Elem().Kind() != reflect.Struct) {
-		return nil
-	}
-
-	if ro.Kind() == reflect.Ptr {
-		ro = ro.Elem()
-	}
-	if rn.Kind() == reflect.Ptr {
-		rn = rn.Elem()
 	}
 
 	variant := make(map[string]interface{})
 
 	for i := 0; i < rn.NumField(); i++ {
-		k := rn.Type().Field(i).Name
-
-		if slices.Contains(ignore, k) || !ro.FieldByName(k).IsValid() {
+		field := rn.Type().Field(i)
+		if !field.IsExported() || slices.Contains(ignore, field.Name) {
 			continue
 		}
 
-		nv := rn.Field(i).Interface()
-		ov := ro.FieldByName(k).Interface()
-
-		if !reflect.DeepEqual(ov, nv) {
-			variant[k] = nv
+		prev := ro.FieldByName(field.Name)
+		next := rn.Field(i)
+		if !prev.IsValid() || reflect.DeepEqual(prev.Interface(), next.Interface()) {
+			continue
+		}
+		if next.Kind() == reflect.String && next.Len() == 0 && slices.Contains(nullIfEmpty, field.Name) {
+			variant[field.Name] = nil
+		} else {
+			variant[field.Name] = next.Interface()
 		}
 	}
 

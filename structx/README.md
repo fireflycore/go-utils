@@ -12,8 +12,13 @@
 
 ### DiffStruct
 
-- **签名**: `func DiffStruct[O any, N any](old O, new N, ignore []string) map[string]interface{}`
-- **描述**: 比较两个结构体，返回发生变更的字段名及其新值。支持忽略指定字段。
+```go
+func DiffStruct[O any, N any](old O, new N, ignore []string, nullIfEmpty ...string) map[string]interface{}
+```
+
+比较两个结构体或其指针的同名导出字段，返回发生变更的字段名及其新值。`ignore` 和 `nullIfEmpty` 都使用 Go 字段名。
+
+默认保留新值。指定 `nullIfEmpty` 后，只有列出的字段变为空字符串时才写入 `nil`。原本就为空的字段不会产生变更，普通文本、`false` 和数字零仍按原值返回。
 
 ## 示例
 
@@ -41,5 +46,10 @@ func main() {
     newUser := User{Name: "Bob", Age: 21}
     diff := structx.DiffStruct(oldUser, newUser, nil)
     fmt.Println(diff) // map[Age:21]
+
+    type API struct{ GroupId, Description string }
+    oldAPI := API{GroupId: "group-1", Description: "demo"}
+    changes := structx.DiffStruct(oldAPI, API{}, nil, "GroupId")
+    fmt.Printf("%#v %q\n", changes["GroupId"], changes["Description"]) // <nil> ""
 }
 ```
